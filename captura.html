@@ -883,6 +883,11 @@ async function siguienteId(){
    pidan lo mismo. Mientras se edita, el boton guarda sobre ese servicio en vez
    de crear otro; es la unica diferencia. */
 let editando = null;
+/* Al corregir se guarda la identidad con la que se abrio -TKT y sitio-.
+   Si al guardar alguna de las dos cambio, es que el formulario se uso
+   para OTRA solicitud y no para corregir esa: entonces hay que
+   preguntar antes de escribir encima. CAMBIO_OK = ya se pregunto. */
+let CAMBIO_OK = false;
 
 /* Lo que hay teclado en el formulario y se perderia al repintarlo. Se mide
    sobre los campos del sitio, no sobre todos: la coordinacion y la fecha de
@@ -906,7 +911,9 @@ async function abrirParaEditar(coord, id){
     const d=await api("servicios?select=*&coord=eq."+encodeURIComponent(coord)+"&id=eq."+id);
     if(!d || !d.length) throw new Error("ya no está");
     const x=d[0];
-    editando={coord:coord, id:id};
+    editando={coord:coord, id:id,
+             tkt0:limpio(x.tkt), nombre0:igualaSitio(x.nombre)};
+    CAMBIO_OK=false;
     /* la coordinacion manda que campos se piden, asi que primero se pone esa y
        se repintan los campos; si no, se llenarian casillas que no existen */
     document.getElementById("fCoord").value=x.coord;
@@ -952,6 +959,7 @@ function pintarAvisoEdit(x){
 }
 function salirDeEdicion(){
   editando=null;
+  CAMBIO_OK=false;
   document.getElementById("avisoEdit").innerHTML="";
   document.getElementById("btnAlta").textContent="Dar de alta el servicio";
   [...document.querySelectorAll("#ultimos tbody tr")].forEach(function(tr){
@@ -994,6 +1002,13 @@ async function guardar(){
     const yaAviso = await avisarSiRepetido(fila, msg);
     if(yaAviso) return;
   }
+
+  /* Corrigiendo, pero con OTRO ticket u OTRO sitio: casi siempre es que se
+     estaba capturando una solicitud nueva sin notar que el formulario seguia
+     abierto en un servicio anterior -se entra ahi desde "Abrir ese" o desde
+     "Ya esta capturado como servicio" del buscador-. Guardar ahi borra el
+     servicio viejo sin dejar rastro de lo que decia. */
+  if(editando && !CAMBIO_OK && avisarSiCambioDeIdentidad(fila, msg)) return;
 
   btn.disabled=true; btn.textContent="Guardando…";
 
@@ -1684,6 +1699,40 @@ async function yaCapturado(f){
   const k = claveDup(f);
   const d = await api(q);
   return (d||[]).filter(x=>claveDup(x)===k);
+}
+
+/* Devuelve true si aviso: el guardado se detiene por este clic. */
+function avisarSiCambioDeIdentidad(fila, msg){
+  const tkt1=limpio(fila.tkt), nom1=igualaSitio(fila.nombre);
+  const cTkt = tkt1 !== (editando.tkt0||""), cSit = nom1 !== (editando.nombre0||"");
+  if(!cTkt && !cSit) return false;
+  const que = (cTkt && cSit) ? "el TKT y el sitio" : (cTkt ? "el TKT" : "el sitio");
+  msg.innerHTML =
+    '<div class="aviso"><b>Esto va a sustituir un servicio que ya existe.</b>'+
+    '<div style="margin-top:6px">El formulario está abierto en <b>'+esc(editando.coord)+
+    ' · id '+esc(editando.id)+'</b>'+
+    (editando.tkt0?' · TKT '+esc(editando.tkt0):"")+
+    (editando.nombre0?' · '+esc(editando.nombre0):"")+
+    ', y cambiaste <b>'+que+'</b>. Si guardas, ese servicio deja de existir como estaba.</div>'+
+    '<div style="margin-top:8px">'+
+    '<button class="pri mini" onclick="altaDesdeCorreccion()">'+
+    'Es otra solicitud: darla de alta como nueva</button> '+
+    '<button class="mini" onclick="CAMBIO_OK=true;guardar()">'+
+    'No, guardar sobre el id '+esc(editando.id)+'</button>'+
+    '</div></div>';
+  return true;
+}
+
+/* Sale de correccion SIN repintar el formulario: lo que ya esta tecleado se
+   conserva tal cual y se crea un servicio nuevo con eso. Repintar aqui -como
+   hace salirDeEdicion- borraria justo la captura que se quiere salvar. */
+function altaDesdeCorreccion(){
+  editando=null; CAMBIO_OK=false; AVISADO=null;
+  document.getElementById("avisoEdit").innerHTML="";
+  document.getElementById("btnAlta").textContent="Dar de alta el servicio";
+  [...document.querySelectorAll("#ultimos tbody tr")].forEach(function(tr){
+    tr.classList.remove("edit") });
+  guardar();
 }
 
 /* Devuelve true si avisó —y entonces el alta se detiene por este clic—. */
