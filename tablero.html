@@ -627,8 +627,7 @@ function descargar(){
       '</div></header>'+
       '<div class="periodo">'+esc(document.getElementById("lblSemana").textContent)+'</div>'+
       '<div class="sub" style="margin-bottom:16px">Copia tomada el '+esc(cuando)+'.</div>'+
-      cuerpo.innerHTML+'</div><script src="version.js" defer></script>
-</body></html>';
+      cuerpo.innerHTML+'</div></body></html>';
     const a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
     a.download="Tablero_Area_Servicios_"+iso(lunes)+".html";
@@ -695,5 +694,6 @@ function arrancar(){
   new MutationObserver(envolver).observe(document.body, {childList:true, subtree:true});
 })();
 </script>
+<script src="version.js" defer></script>
 </body>
 </html>
